@@ -3,44 +3,217 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Symulator nagłośnienia</title>
-<meta name="description" content="SPL w funkcji odległości, heatmapa pokrycia, delay towers i headroom. Dla Zelene Nebo i dla firm soundowych.">
+<title>Symulator nagłośnienia — SPL, pokrycie, delay towers</title>
+<meta name="description" content="Policz rozkład SPL na widowni, pokrycie ±3 dB, opóźnienia wież delay i zapas mocy zestawu. Model fizyczny w przeglądarce, bez instalacji i bez konta.">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0f14">
+<meta property="og:title" content="Symulator nagłośnienia">
+<meta property="og:description" content="Rozkład SPL na widowni, pokrycie ±3 dB, delay towers i headroom. Statyczna aplikacja, działa offline.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://szkrobol.github.io/symulator-naglosnienia/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f8cff'/%3E%3Cpath d='M7 12h5l7-5v18l-7-5H7z' fill='%23071018'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/theme.css">
+<link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
-<main class="wrap">
-  <header class="hero">
-    <div class="brand"><span class="mark">TS</span> Szkrobol · projekt</div>
-    <h1>Symulator nagłośnienia</h1>
-    <p class="lead">SPL w funkcji odległości, heatmapa pokrycia, delay towers i headroom. Dla Zelene Nebo i dla firm soundowych.</p>
-    <div class="badges">
-      <span class="badge wip">w budowie</span>
-      <span class="badge">bez zależności od Base44</span>
-      <span class="badge">GitHub Pages</span>
-      <span class="badge">MIT</span>
-    </div>
-  </header>
+<a class="skip" href="#symulator">Przejdź do symulatora</a>
 
-  <section class="card">
-    <h2>Co tu będzie</h2>
-    <p>To jest szkielet repozytorium. Aplikacja powstaje w sesji-orchestratorze, zgodnie z briefem i kryteriami akceptacji.</p>
-    <h3>Dokumenty</h3>
-    <ul>
-      <li><a href="https://github.com/Szkrobol/symulator-naglosnienia/blob/main/BRIEF.md">BRIEF.md</a> — zakres, ekrany, kryteria akceptacji</li>
-      <li><a href="https://github.com/Szkrobol/symulator-naglosnienia/blob/main/README.md">README.md</a> — jak uruchomić i wdrożyć</li>
-      <li><a href="https://github.com/Szkrobol/symulator-naglosnienia/issues/1">Issue #1</a> — zadanie orchestratora</li>
-    </ul>
-    <div class="btn-row">
-      <a class="btn primary" href="https://github.com/Szkrobol/symulator-naglosnienia">Repozytorium</a>
-      <a class="btn" href="https://github.com/Szkrobol/symulator-naglosnienia/blob/main/BRIEF.md">Brief</a>
+<header class="topbar">
+  <div class="topbar-in">
+    <span class="brand"><span class="mark">TS</span> Szkrobol · symulator</span>
+    <nav class="topnav" aria-label="Sekcje">
+      <a href="#plan">Plan</a>
+      <a href="#heatmapa">Heatmapa</a>
+      <a href="#wyniki">Wyniki</a>
+      <a href="#eksport">Eksport</a>
+    </nav>
+  </div>
+</header>
+
+<main class="shell" id="symulator">
+
+  <section class="hero">
+    <h1>Symulator nagłośnienia</h1>
+    <p class="lead">Policz rozkład SPL na widowni, pokrycie ±3 dB, opóźnienia wież delay i zapas mocy — zanim wyjedziesz na koncert.</p>
+    <div class="badges">
+      <span class="badge ok">działa</span>
+      <span class="badge">bez Base44</span>
+      <span class="badge">bez instalacji</span>
+      <span class="badge">MIT</span>
     </div>
   </section>
 
+  <div class="cols">
+
+    <section class="panel" id="plan" aria-labelledby="plan-h">
+      <div class="panel-head">
+        <h2 id="plan-h">Plan</h2>
+        <p class="hint">Przeciągnij źródło, żeby je przesunąć. Siatka co 1 m, grubsza co 5 m.</p>
+      </div>
+
+      <div class="fields">
+        <label class="field">
+          <span>Preset</span>
+          <select id="preset"></select>
+        </label>
+        <label class="field">
+          <span>Szerokość przód (m)</span>
+          <input id="wFront" type="number" min="4" max="120" step="0.5" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Szerokość tył (m)</span>
+          <input id="wBack" type="number" min="4" max="120" step="0.5" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Głębokość widowni (m)</span>
+          <input id="depth" type="number" min="3" max="120" step="0.5" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Głębokość sceny (m)</span>
+          <input id="stageDepth" type="number" min="0" max="30" step="0.5" inputmode="decimal">
+        </label>
+        <label class="field">
+          <span>Wysokość uszu (m)</span>
+          <input id="earHeight" type="number" min="0.5" max="2.5" step="0.1" inputmode="decimal">
+        </label>
+      </div>
+
+      <div class="canvas-box">
+        <canvas id="planCanvas" role="img" aria-label="Plan sceny i widowni ze źródłami. Ten sam układ opisany jest w tabeli wyników poniżej."></canvas>
+      </div>
+
+      <div class="fields fields-add">
+        <label class="field">
+          <span>Dodaj źródło z biblioteki</span>
+          <select id="libSel"></select>
+        </label>
+        <button class="btn" id="addSrc" type="button">Dodaj</button>
+        <button class="btn ghost" id="clearSrc" type="button">Wyczyść plan</button>
+      </div>
+      <p class="hint" id="srcCount"></p>
+    </section>
+
+    <section class="panel" id="heatmapa" aria-labelledby="heat-h">
+      <div class="panel-head">
+        <h2 id="heat-h">Heatmapa SPL</h2>
+        <p class="hint">Poziom przy pełnym wysterowaniu pomniejszony o wzmocnienie systemu. Wolna przestrzeń, bez odbić.</p>
+      </div>
+
+      <div class="fields">
+        <label class="field">
+          <span>Pasmo</span>
+          <select id="band"></select>
+        </label>
+        <label class="field">
+          <span>Sumowanie</span>
+          <select id="mode">
+            <option value="auto">Auto (koherentne na dole)</option>
+            <option value="incoherent">Niekoherentne</option>
+            <option value="coherent">Koherentne</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Dokładność siatki</span>
+          <select id="quality">
+            <option value="fast">Szybka</option>
+            <option value="normal">Normalna</option>
+            <option value="exact">Dokładna</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Wzmocnienie systemu <output id="gainOut">−12 dB</output></span>
+          <input id="gain" type="range" min="-40" max="0" step="1" value="-12">
+        </label>
+      </div>
+
+      <div class="canvas-box">
+        <canvas id="heatCanvas" role="img" aria-label="Heatmapa rozkładu SPL na planie. Wartości liczbowe są w tabeli źródeł i w opisie wyniku."></canvas>
+      </div>
+
+      <div class="legend" aria-hidden="true">
+        <div class="legend-bar" id="legendBar"></div>
+        <div class="legend-scale"><span id="legMin">—</span><span id="legMid">—</span><span id="legMax">—</span></div>
+        <p class="legend-cap">dB SPL, skala od najcichszego do najgłośniejszego punktu planu</p>
+      </div>
+
+      <p class="hint" id="timing" aria-live="off"></p>
+    </section>
+  </div>
+
+  <section class="panel" id="zrodla" aria-labelledby="src-h">
+    <div class="panel-head">
+      <h2 id="src-h">Źródła</h2>
+      <p class="hint">Pozycja w metrach: x = 0 to oś sceny (minus w lewo patrząc na widownię), y rośnie w głąb widowni.</p>
+    </div>
+    <div id="sourceList" class="source-list"></div>
+  </section>
+
+  <section class="panel" id="wyniki" aria-labelledby="res-h">
+    <div class="panel-head">
+      <h2 id="res-h">Wynik</h2>
+    </div>
+
+    <p class="summary" id="summary" aria-live="polite"></p>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="charts">
+      <figure>
+        <figcaption>Profil wzdłuż widowni (oś sceny)</figcaption>
+        <canvas id="profileCanvas" role="img" aria-label="Wykres SPL wzdłuż osi widowni, od pierwszego do ostatniego rzędu."></canvas>
+      </figure>
+      <figure>
+        <figcaption>Rozkład SPL na widowni</figcaption>
+        <canvas id="histCanvas" role="img" aria-label="Histogram: ile procent widowni wypada w kolejnych przedziałach SPL."></canvas>
+      </figure>
+    </div>
+
+    <h3 class="sub">Opóźnienia i zapas mocy</h3>
+    <div id="srcResults" class="cards"></div>
+
+    <details class="notes">
+      <summary>Jak to jest liczone i czego model nie robi</summary>
+      <div class="notes-body">
+        <p><strong>Spadek:</strong> 20·log<sub>10</sub>(r) dla źródła punktowego, minimum 1 m — bliżej niż metr specyfikacja „SPL @1 m” nie ma sensu.</p>
+        <p><strong>Powietrze:</strong> tłumienie oktawowe wg ISO 9613-1 dla 20 °C i 50 % wilgotności, od 0,12 dB/km przy 63 Hz do 76,6 dB/km przy 8 kHz.</p>
+        <p><strong>Kierunkowość:</strong> kąt pokrycia oznacza punkty −6 dB. Na krawędzi wiązki tłumienie wynosi 6 dB, dalej rośnie kwadratowo do limitu 40 dB.</p>
+        <p><strong>Sumowanie:</strong> w trybie auto źródła są koherentne na dole pasma (suma amplitud z fazą z opóźnień) i niekoherentne na górze (suma mocy). Widać to w różnicy między 63 Hz a 4 kHz.</p>
+        <p><strong>Opóźnienie:</strong> d / 343 m/s. Wieża delay dostaje opóźnienie równe odległości od najbliższego źródła głównego, plus ręczną korektę.</p>
+        <p><strong>Czego model nie robi:</strong> nie liczy odbić od ścian, sufitu i podłoża, nie zna plików producentów (GLL/CLF), nie modeluje sprzężeń ani kierunkowości zależnej od częstotliwości w obrębie jednego typu źródła. To symulacja w wolnej przestrzeni — w pomieszczeniu realny poziom bywa inny o kilka dB.</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel" id="eksport" aria-labelledby="exp-h">
+    <div class="panel-head">
+      <h2 id="exp-h">Zapis i eksport</h2>
+      <p class="hint">Konfiguracja zapisuje się automatycznie w tej przeglądarce. JSON przeniesie ją na inny komputer.</p>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="saveJson" type="button">Zapisz JSON</button>
+      <button class="btn" id="savePng" type="button">Eksport PNG</button>
+      <button class="btn" id="saveCsv" type="button">Eksport CSV</button>
+      <label class="btn file-btn">
+        Wczytaj JSON
+        <input type="file" id="loadJson" accept="application/json,.json">
+      </label>
+      <button class="btn ghost" id="resetBtn" type="button">Przywróć preset</button>
+    </div>
+    <p class="hint" id="status" role="status"></p>
+  </section>
+
   <footer>
-    <span>Tymoteusz Szkrobol · 11.12.2026</span>
-    <span>Działa bez Base44: statyczny hosting, zero encji i backendów.</span>
+    <span>Tymoteusz Szkrobol · 2026 · MIT</span>
+    <span>Statyczny hosting, zero zależności od Base44.</span>
   </footer>
 </main>
+
+<noscript>
+  <p style="max-width:60ch;margin:24px auto;padding:0 16px">Symulator liczy wszystko w przeglądarce, więc potrzebuje włączonego JavaScriptu. Model fizyczny jest w <code>src/physics.js</code>, a testy uruchomisz przez <code>node tests/run.js</code>.</p>
+</noscript>
+
+<script src="src/physics.js" defer></script>
+<script src="src/presets.js" defer></script>
+<script src="src/app.js" defer></script>
 </body>
 </html>
