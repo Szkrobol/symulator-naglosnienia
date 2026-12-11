@@ -90,6 +90,34 @@ Rzeczy, których brief nie rozstrzygał, a trzeba było wybrać.
 11. **Kolory akcentów przyciemnione w trybie jasnym.** Wspólny motyw ma jasny wariant tła, ale zieleń `#7ee787` i żółty `#f0b429` na białym tle mają kontrast 1,5:1. Nadpisane w `app.css` tylko dla `prefers-color-scheme: light`, żeby nie ruszać wspólnego pliku.
 12. **CSV ze średnikiem i kropką dziesiętną.** Średnik, bo polski Excel; kropka, bo parsery są przewidywalniejsze. Opisane w README.
 
+## Rozszerzenie 11.12.2026 — obiekt, kształt i muzyka
+
+Po zamknięciu Issue #1 właściciel poprosił o wybór miejsca koncertu, wymiarów i kształtu sali, pleneru oraz rodzaju muzyki. Dopisane do MVP:
+
+- **Typ obiektu** (plener, klub, sala, hala, kościół, amfiteatr, studio) z domyślną wysokością i pogłosem.
+- **Pogłos RT60** włączający pole pogłosowe liczone modelem Sabine'a.
+- **Kształt widowni**: prostokąt/trapez (już był) i amfiteatr w łuku.
+- **Rodzaj muzyki** (8 gatunków): docelowy SPL i przechył widma.
+- **Docelowy SPL** wystawiony w interfejsie (wcześniej tylko w stanie).
+- Piąty preset: amfiteatr 26 m w łuku.
+
+### Decyzje przy rozszerzeniu
+
+13. **Pogłos liczony Sabine'em, nie „współczynnikiem pogłosu".** A = 0,161·V/RT60, R = S·A/(S−A), L_rev = Lw + 10log₁₀(4/R) z Lw = SPL@1 m + 11. Dzięki temu użytkownik wpisuje RT60, czyli liczbę, którą realnie zna z pomiaru albo z projektu sali, a nie współczynnik pochłaniania.
+14. **Pole pogłosowe liczone raz na konfigurację, nie na komórkę siatki.** Zależy tylko od zestawu i sali, więc siedzi w `prepare()` jako jedna liczba dodawana na końcu. Koszt: jedno dodawanie na punkt zamiast pętli po źródłach.
+15. **Pokrycie raportowane podwójnie.** W sali pole pogłosowe wyrównuje poziom do ±1 dB i pojedyncza liczba „100 %" sugerowałaby, że zestaw jest idealnie ustawiony. Dlatego wynik podaje też pokrycie samego dźwięku bezpośredniego, odzyskane z różnicy mocy (10·log₁₀(10^(L/10) − P_rev)). Klub: 100 % całości, 58 % bez pogłosu — i to jest prawda o tym zestawie.
+16. **Domyślne pogłosy obniżone względem pierwszego podejścia.** Amfiteatr 1,1 s dawał 0 dB różnicy przód–tył, co dla półotwartego obiektu jest nierealne; Sabine zakłada salę zamkniętą. Przyjęte 0,5 s.
+17. **Przechył gatunku normalizowany do sumy mocy 1.** Bez tego zmiana gatunku zmieniałaby szerokopasmowy SPL i psuła sens „SPL max @1 m". Efekt uboczny jest fizyczny i zostawiony: w miejscu, gdzie góra nie dochodzi, przeniesienie energii do góry obniża odbierany poziom.
+18. **Amfiteatr jako wycinek pierścienia.** Rzędy to łuki wokół punktu za sceną, promień z głębokości (min. 25 m), kąt rozwarcia z szerokości najdalszego rzędu. Przy łuku pole „szerokość przodu" jest wyłączone, bo wynika z geometrii.
+19. **Test „suma oktaw = pełne pasmo"** zamiast sprawdzania, że gatunek nie zmienia poziomu — bo zmienia, i to poprawnie. Niezmiennikiem jest bilans mocy, nie stałość SPL.
+
+### Stan po rozszerzeniu
+
+- Testy: **50 / 50** (`node tests/run.js`).
+- Lighthouse mobile (serwer lokalny): performance 95, accessibility 100, best-practices 100, SEO 100.
+- Kształt łuku sprawdzony pikselowo: 9/9 próbek na zewnętrznym łuku trafia w obrys.
+- Brak poziomego przewijania przy 360 px, zero błędów JS, zero requestów zewnętrznych.
+
 ## Znane ograniczenia
 
 - Brak odbić: w pomieszczeniu realny poziom bywa inny o kilka dB.
@@ -97,6 +125,7 @@ Rzeczy, których brief nie rozstrzygał, a trzeba było wybrać.
 - Pokrycie jedno na całe pasmo — brak kierunkowości zależnej od częstotliwości.
 - Balkon w presecie „sala z balkonem" jest przybliżony płaskim planem z pierścieniem delay.
 - Brak modelu sprzężeń, monitorów i akustyki sceny.
+- RT60 jest jeden dla całego pasma, a pole pogłosowe zakładane jako idealnie dyfuzyjne — w sali poziom wychodzi przez to równy, bez lokalnych odchyłek od ścian i wnęk.
 
 ---
 

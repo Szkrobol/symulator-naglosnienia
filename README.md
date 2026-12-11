@@ -6,7 +6,7 @@ Rozkład SPL na widowni, pokrycie ±3 dB, opóźnienia wież delay i zapas mocy 
 
 ## Co to robi
 
-Ustawiasz plan (scena, widownia prostokątna albo trapezowa), wrzucasz źródła (kolumny punktowe, line array, subbasy, front fille, wieże delay) i dostajesz:
+Ustawiasz obiekt (klub, sala, hala, kościół, amfiteatr, plener), kształt widowni (prostokąt, trapez, łuk) i rodzaj muzyki, wrzucasz źródła (kolumny punktowe, line array, subbasy, front fille, wieże delay) i dostajesz:
 
 - **Heatmapę SPL** na planie, w wybranym paśmie: pełne, niskie, średnie, wysokie albo pojedyncza oktawa (63 Hz – 8 kHz).
 - **Pokrycie ±3 dB** — ile procent widowni mieści się w przedziale wokół mediany, plus wersję ±6 dB.
@@ -30,6 +30,9 @@ Model jest w jednym pliku, `src/physics.js`, bez DOM-u i bez zależności — dz
 | Sumowanie | suma mocy plus składnik koherentny: `P = ΣPᵢ + Σ 2·√(PᵢPⱼ)·γ·cos(φᵢ−φⱼ)` |
 | Koherencja γ | 1 na dole pasma, 0 na górze (`1/(1+(f/250)²)`), wymuszalna w obie strony |
 | Opóźnienie | d / 343 m/s, faza z drogi i z opóźnienia źródła |
+| Pogłos | Sabine: A = 0,161·V/RT60, R = S·A/(S−A), L_rev = Lw + 10·log₁₀(4/R), Lw = SPL@1 m + 11 |
+| Promień krytyczny | r_c = 0,141·√R — bliżej dominuje dźwięk bezpośredni |
+| Gatunek | przechył widma oktawowego w dB, normalizowany do sumy mocy 1 |
 
 ## Uruchomienie lokalne
 
@@ -58,7 +61,11 @@ Runner nie ma żadnych zależności. Sprawdza między innymi:
 - suma mocy pasm po normalizacji widma = 0 dB,
 - siatka 200 × 200 liczy się poniżej 100 ms (na maszynie autora ok. 60 ms),
 - każdy preset przechodzi analizę, CSV i JSON robią round-trip,
-- limit 8 źródeł i odporność na śmieci w danych wejściowych.
+- limit 8 źródeł i odporność na śmieci w danych wejściowych,
+- pogłos: RT60 = 0 wyłącza pole, dłuższy pogłos daje mniejszą stałą pomieszczenia, sala podnosi tył widowni,
+- kształt łuku: wnętrze i zewnętrze sektora, kąt rozwarcia,
+- suma mocy pasm równa się poziomowi pełnopasmowemu,
+- przechył gatunku: elektronika ma wyraźnie więcej dołu niż klasyczna.
 
 ## Wdrożenie
 
@@ -93,7 +100,9 @@ To symulacja w **wolnej przestrzeni**. Świadomie nie robi:
 - **importu plików producentów** (GLL/CLF) — widmo źródła to typowy kształt oktawowy, nie pomiar konkretnej skrzyni,
 - **kierunkowości zależnej od częstotliwości** w obrębie jednego źródła — pokrycie jest jedno na całe pasmo,
 - **sprzężeń i sprzętu** — brak modelu mikrofonów, monitorów i akustyki sceny,
-- **balkonów jako geometrii 3D** — preset „sala z balkonem” to przybliżenie płaskim planem z pierścieniem delay.
+- **balkonów jako geometrii 3D** — preset „sala z balkonem” to przybliżenie płaskim planem z pierścieniem delay,
+- **pogłosu zależnego od częstotliwości** — RT60 jest jeden dla całego pasma, choć w rzeczywistości dół i góra wybrzmiewają różnie,
+- **nierównomierności pola pogłosowego** — model zakłada pole dyfuzyjne, więc w sali poziom wychodzi równy; realnie ściany, wnęki i publiczność robią lokalne odchyłki.
 
 Poziomy na heatmapie to **możliwości zestawu** przy pełnym wysterowaniu, pomniejszone o suwak „wzmocnienie systemu” (domyślnie −12 dB). To nie jest ustawienie gainu na konkretnym koncercie.
 
