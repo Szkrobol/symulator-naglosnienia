@@ -16,7 +16,9 @@
       id: 'klub',
       name: 'Mały klub 12 × 10 m',
       note: 'Dwie kolumny na statywach, dwa subbasy pod sceną. Klasyka klubu na 200 osób.',
-      plan: { widthFront: 12, widthBack: 12, depth: 10, stageDepth: 4, earHeight: 1.6 },
+      plan: { widthFront: 12, widthBack: 12, depth: 10, stageDepth: 4, earHeight: 1.6, shape: 'trap' },
+      venue: { type: 'klub', height: 5, rt60: 0.9 },
+      music: 'rock',
       targetSpl: 100,
       gainDb: -12,
       sources: [
@@ -34,7 +36,9 @@
       id: 'plener',
       name: 'Scena plenerowa 24 × 30 m',
       note: 'Dwie wieże line array po 7 m, osiem subbasów i wieża delay w połowie widowni.',
-      plan: { widthFront: 24, widthBack: 30, depth: 30, stageDepth: 6, earHeight: 1.6 },
+      plan: { widthFront: 24, widthBack: 30, depth: 30, stageDepth: 6, earHeight: 1.6, shape: 'trap' },
+      venue: { type: 'plener', height: 0, rt60: 0 },
+      music: 'rock',
       targetSpl: 102,
       gainDb: -12,
       sources: [
@@ -57,7 +61,9 @@
       id: 'sala',
       name: 'Sala z balkonem 18 × 16 m',
       note: 'Sale z balkonem: główne kolumny, front fill i pierścień delay pod balkonem. Bez modelowania odbić.',
-      plan: { widthFront: 14, widthBack: 18, depth: 16, stageDepth: 5, earHeight: 1.6 },
+      plan: { widthFront: 14, widthBack: 18, depth: 16, stageDepth: 5, earHeight: 1.6, shape: 'trap' },
+      venue: { type: 'sala', height: 9, rt60: 1.4 },
+      music: 'klasyczna',
       targetSpl: 98,
       gainDb: -12,
       sources: [
@@ -76,7 +82,28 @@
           hCov: 100, vCov: 45, maxSpl: 124, powerRms: 300, ampPower: 500,
           delayAuto: true, delayMs: 0 }
       ]
-    }
+    },
+  /* Amfiteatr: rzędy w łuku, nagłośnienie półotwarte. Preset pokazuje
+   * kształt 'arc' i to, jak pogłos i wachlarz rzędów zmieniają pokrycie. */
+  {
+    id: 'amfiteatr',
+    name: 'Amfiteatr 26 m',
+    plan: { widthFront: 16, widthBack: 30, depth: 26, stageDepth: 5, earHeight: 1.6, shape: 'arc' },
+    venue: { type: 'amfiteatr', height: 10, rt60: 1.1 },
+    music: 'folk',
+    targetSpl: 96,
+    gainDb: -12,
+    sources: [
+      { id: 'line-l', name: 'Line L', type: 'line', x: -6, y: 4.5, z: 6.5, aim: 0, tilt: 7,
+        hCov: 90, vCov: 12, maxSpl: 141, powerRms: 2000, ampPower: 3000 },
+      { id: 'line-r', name: 'Line R', type: 'line', x: 6, y: 4.5, z: 6.5, aim: 0, tilt: 7,
+        hCov: 90, vCov: 12, maxSpl: 141, powerRms: 2000, ampPower: 3000 },
+      { id: 'sub', name: 'Sub', type: 'sub', x: 0, y: 4.5, z: 0.5, aim: 0, tilt: 0,
+        hCov: 360, vCov: 180, maxSpl: 132, powerRms: 800, ampPower: 1200 },
+      { id: 'fill', name: 'Front fill', type: 'fill', x: 0, y: 4.6, z: 1.2, aim: 0, tilt: 0,
+        hCov: 140, vCov: 40, maxSpl: 118, powerRms: 200, ampPower: 300 }
+    ]
+  }
   ];
 
   /* Biblioteka pojedynczych źródeł do dodawania na plan. */
@@ -108,6 +135,8 @@
     return Phys.normalizeState({
       name: copy.name,
       plan: copy.plan,
+      venue: copy.venue,
+      music: copy.music,
       targetSpl: copy.targetSpl,
       gainDb: copy.gainDb,
       band: 'full',
