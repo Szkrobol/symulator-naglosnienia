@@ -68,6 +68,32 @@
     }
   };
 
+  /* Typy obiektów. Pogłos to wartość orientacyjna dla pustego obiektu z
+   * publicznością — użytkownik może ją nadpisać, bo to on stoi w sali. */
+  var VENUES = {
+    plener:    { label: 'Plener, bez ścian',    indoor: false, height: 0,  rt60: 0 },
+    klub:      { label: 'Klub / pub',           indoor: true,  height: 5,  rt60: 0.8 },
+    sala:      { label: 'Sala koncertowa',      indoor: true,  height: 9,  rt60: 1.3 },
+    hala:      { label: 'Hala sportowa',        indoor: true,  height: 14, rt60: 2.8 },
+    kosciol:   { label: 'Kościół',              indoor: true,  height: 12, rt60: 3.2 },
+    amfiteatr: { label: 'Amfiteatr, półotwarty', indoor: true, height: 10, rt60: 0.5 },
+    studio:    { label: 'Studio / reżyserka',   indoor: true,  height: 4,  rt60: 0.3 }
+  };
+
+  /* Gatunek ustawia docelowy SPL i przechył widma. Przechył to dB dodane do
+   * każdej oktawy względem typowego widma źródła, potem normalizowane do sumy
+   * mocy 1 — dzięki temu SPL max @1 m dalej oznacza poziom szerokopasmowy. */
+  var MUSIC = {
+    rock:       { label: 'Rock / pop',            targetSpl: 102, tilt: [0, 0, 0, 0, 0, 0, 0, 0] },
+    metal:      { label: 'Metal / hardcore',      targetSpl: 105, tilt: [3, 2, 1, 0, 0, -1, -2, -3] },
+    elektronika:{ label: 'Elektronika / klub',    targetSpl: 105, tilt: [6, 5, 3, 1, -1, -3, -5, -7] },
+    hiphop:     { label: 'Hip-hop / rap',         targetSpl: 103, tilt: [5, 4, 2, 0, -1, -2, -3, -4] },
+    jazz:       { label: 'Jazz / akustyczna',     targetSpl: 95,  tilt: [-4, -2, 0, 1, 1, 1, 0, -1] },
+    klasyczna:  { label: 'Klasyczna / orkiestra', targetSpl: 88,  tilt: [-6, -3, -1, 1, 2, 2, 1, 0] },
+    folk:       { label: 'Folk / biesiada',       targetSpl: 96,  tilt: [-2, -1, 0, 1, 1, 0, 0, -1] },
+    mowa:       { label: 'Mowa / konferencja',    targetSpl: 78,  tilt: [-8, -5, -1, 2, 4, 3, 1, 0] }
+  };
+
   var SPEC_CACHE = {};
 
   function spectrumOf(src) {
@@ -131,7 +157,25 @@
 
   /* ---------- geometria planu ---------- */
 
+  /* Amfiteatr: rzędy są łukami wokół punktu za sceną. Promień dobierany z
+   * głębokości, żeby krzywizna była widoczna, ale rzędy nie uciekały w łuk
+   * półkola. Najszerszy rząd wyznacza kąt rozwarcia. */
+  function arcRadius(plan) {
+    return Math.max(25, (plan.depth || 10) * 1.6);
+  }
+
+  function arcHalfAngle(plan) {
+    var back = plan.widthBack == null ? plan.widthFront : plan.widthBack;
+    var r = arcRadius(plan) + (plan.depth || 0);
+    return Math.asin(clamp((back / 2) / r, 0.02, 0.9));
+  }
+
   function planExtents(plan) {
+    if (plan.shape === 'arc') {
+      var rad = arcRadius(plan) + plan.depth;
+      var hw = rad * Math.sin(arcHalfAngle(plan));
+      return { x0: -hw, x1: hw, y0: 0, y1: plan.stageDepth + plan.depth };
+    }
     var w = Math.max(plan.widthFront, plan.widthBack || plan.widthFront);
     return { x0: -w / 2, x1: w / 2, y0: 0, y1: plan.stageDepth + plan.depth };
   }
@@ -143,8 +187,36 @@
   }
 
   function insideAudience(plan, x, y) {
+    if (plan.shape === 'arc') {
+      var cy = plan.stageDepth - arcRadius(plan);
+      var d = Math.sqrt(x * x + (y - cy) * (y - cy));
+      if (d < arcRadius(plan) - 0.01 || d > arcRadius(plan) + plan.depth) { return false; }
+      return Math.abs(Math.atan2(x, y - cy)) <= arcHalfAngle(plan);
+    }
     if (y < plan.stageDepth || y > plan.stageDepth + plan.depth) { return false; }
     return Math.abs(x) <= audienceWidthAt(plan, y) / 2;
+  }
+
+  /* ---------- akustyka pomieszczenia ---------- */
+
+  /* Stała pomieszczenia R z czasu pogłosu (Sabine). R = 0 oznacza brak pola
+   * pogłosowego: plener albo użytkownik wpisał 0. */
+  function roomConstant(plan, venue) {
+    if (!venue || !venue.indoor || !(venue.rt60 > 0)) { return 0; }
+    var w = Math.max(plan.widthFront, plan.widthBack || plan.widthFront);
+    var d = (plan.depth || 0) + (plan.stageDepth || 0);
+    var h = Math.max(venue.height || 4, 2);
+    var V = w * d * h;
+    var S = 2 * (w * d + w * h + d * h);
+    var A = 0.161 * V / venue.rt60;
+    if (A >= S * 0.999) { return 0; }
+    return S * A / (S - A);
+  }
+
+  /* Promień krytyczny dla źródła dookólnego: bliżej dominuje dźwięk bezpośredni. */
+  function criticalDistance(roomR) {
+    if (!(roomR > 0)) { return Infinity; }
+    return 0.141 * Math.sqrt(roomR);
   }
 
   /* Geometria źródło → punkt: odległość, kąt poziomy i pionowy od osi. */
@@ -225,6 +297,22 @@
       gamma[b] = coherenceWeight(o.hz, mode || 'auto');
     }
 
+    /* Przechył widma od gatunku, znormalizowany tak, żeby suma mocy pasm
+     * została 1 — inaczej zmiana gatunku zmieniałaby szerokopasmowy SPL. */
+    var music = MUSIC[state.music] || MUSIC.rock;
+    var tiltById = {};
+    var tiltSum = 0;
+    var q;
+    for (q = 0; q < OCTAVES.length; q++) {
+      var tv = music.tilt[q];
+      tiltById[OCTAVES[q].id] = tv;
+      tiltSum += Math.pow(10, tv / 10);
+    }
+    var tiltNorm = 10 * Math.log10(tiltSum);
+    for (q = 0; q < OCTAVES.length; q++) {
+      tiltById[OCTAVES[q].id] -= tiltNorm;
+    }
+
     var ns = Math.min(state.sources.length, MAX_SOURCES);
     var specFlat = new Float64Array(nb * ns);
     var sx = new Float64Array(ns), sy = new Float64Array(ns), sz = new Float64Array(ns);
@@ -245,13 +333,27 @@
       invV[i] = vc > 0 ? 2 / vc : 0;
       spl[i] = s.maxSpl + gain;
       dly[i] = (delays[i] || 0) / 1000;
-      for (b = 0; b < nb; b++) { specFlat[b * ns + i] = spec[ids[b]]; }
+      for (b = 0; b < nb; b++) { specFlat[b * ns + i] = spec[ids[b]] + tiltById[ids[b]]; }
+    }
+
+    /* Pole pogłosowe zależy tylko od zestawu i sali, nie od punktu — liczymy je
+     * raz. Lw = SPL@1 m + 11 dla źródła dookólnego, L_rev = Lw + 10log10(4/R). */
+    var roomR = roomConstant(state.plan, state.venue);
+    var revP = 0;
+    if (roomR > 0 && ns > 0) {
+      var add = 11 + 10 * Math.log10(4 / roomR);
+      for (i = 0; i < ns; i++) {
+        for (b = 0; b < nb; b++) {
+          revP += Math.pow(10, (spl[i] + specFlat[b * ns + i] + add) / 10);
+        }
+      }
     }
 
     return {
       key: key, ids: ids, hz: hz, alpha: alpha, gamma: gamma, specFlat: specFlat,
       ns: ns, nb: nb, sx: sx, sy: sy, sz: sz, aim: aim, tilt: tilt,
-      invH: invH, invV: invV, spl: spl, dly: dly
+      invH: invH, invV: invV, spl: spl, dly: dly,
+      revP: revP, roomR: roomR
     };
   }
 
@@ -328,6 +430,7 @@
       if (sum < FLOOR_POWER) { sum = FLOOR_POWER; }
       totalP += sum;
     }
+    if (prep.revP > 0) { totalP += prep.revP; }
     if (totalP < FLOOR_POWER) { totalP = FLOOR_POWER; }
     return 10 * Math.log10(totalP);
   }
@@ -427,6 +530,8 @@
     var dy = (ext.y1 - ext.y0) / (g.rows - 1);
 
     var vals = [];
+    var direct = [];
+    var revP = g.prep.revP || 0;
     var front = [];
     var back = [];
     var minV = Infinity, maxV = -Infinity;
@@ -445,6 +550,10 @@
         v = g.data[r * g.cols + c];
         if (!isFinite(v)) { continue; }
         rowVals.push(v);
+        if (revP > 0) {
+          var pd = Math.pow(10, v / 10) - revP;
+          if (pd > 0) { direct.push(10 * Math.log10(pd)); }
+        }
         if (v < minV) { minV = v; minAt = { x: px, y: py }; }
         if (v > maxV) { maxV = v; maxAt = { x: px, y: py }; }
       }
@@ -457,7 +566,7 @@
 
     var empty = {
       count: 0, min: NaN, max: NaN, median: NaN, mean: NaN,
-      coveragePct: 0, coveragePct6: 0, minAt: null, maxAt: null,
+      coveragePct: 0, coveragePct6: 0, coverageDirectPct: null, minAt: null, maxAt: null,
       frontDb: NaN, backDb: NaN, diffDb: NaN, verdict: 'brak danych',
       profile: [], histogram: [], perSource: [], recommendation: { needed: false },
       uniformity: NaN, ok: false
@@ -484,6 +593,18 @@
     var pct = within / vals.length * 100;
     var pct6 = within6 / vals.length * 100;
     var verdict = pct >= 70 ? 'równomierne' : (pct >= 50 ? 'do poprawy' : 'nierówne');
+
+    /* Pokrycie samego dźwięku bezpośredniego — to ono zależy od ustawienia
+     * kolumn. W sali pole pogłosowe wyrównuje całość, więc bez tego liczby
+     * „100 %" nie mówią nic o tym, czy zestaw jest dobrze wycelowany. */
+    var pctDirect = null;
+    if (direct.length) {
+      var ds = direct.slice().sort(function (a, b) { return a - b; });
+      var dm = median(ds);
+      var dw = 0;
+      for (i = 0; i < ds.length; i++) { if (Math.abs(ds[i] - dm) <= 3) { dw++; } }
+      pctDirect = dw / ds.length * 100;
+    }
 
     var ya = plan.stageDepth;
     var yb = plan.stageDepth + plan.depth;
@@ -545,8 +666,17 @@
       };
     }
 
+    var roomR = g.prep.roomR || 0;
+    var room = {
+      R: roomR,
+      rc: criticalDistance(roomR),
+      rt60: (state.venue && state.venue.indoor) ? state.venue.rt60 : 0,
+      revDb: g.prep.revP > 0 ? 10 * Math.log10(g.prep.revP) : null
+    };
+
     return {
       count: vals.length,
+      room: room,
       min: sorted[0],
       max: sorted[sorted.length - 1],
       median: med,
@@ -554,6 +684,7 @@
       uniformity: sorted[sorted.length - 1] - sorted[0],
       coveragePct: pct,
       coveragePct6: pct6,
+      coverageDirectPct: pctDirect,
       minAt: minAt,
       maxAt: maxAt,
       frontDb: frontDb,
@@ -629,6 +760,12 @@
     var parts = [];
     parts.push('W pierwszym rzędzie ' + a.frontDb.toFixed(0) + ' dB, w ostatnim '
       + a.backDb.toFixed(0) + ' dB, różnica ' + a.diffDb.toFixed(0) + ' dB.');
+    if (a.room && a.room.rt60 > 0 && a.room.revDb != null) {
+      parts.push('Pomieszczenie o pogłosie ' + a.room.rt60.toFixed(1).replace('.', ',')
+        + ' s daje pole pogłosowe ' + a.room.revDb.toFixed(0)
+        + ' dB, a promień krytyczny wypada na ' + a.room.rc.toFixed(1).replace('.', ',')
+        + ' m — dalej poziom się wyrównuje, ale zrozumiałość spada.');
+    }
     if (a.recommendation.needed) {
       parts.push('Zalecany delay na ' + a.recommendation.distanceM.toFixed(0)
         + ' m od sceny, opóźnienie ' + a.recommendation.delayMs.toFixed(1)
@@ -636,8 +773,14 @@
     } else {
       parts.push('Delay nie jest potrzebny przy tej głębokości widowni.');
     }
-    parts.push('W przedziale ±3 dB od mediany mieści się ' + a.coveragePct.toFixed(0)
-      + ' % widowni (' + a.verdict + ').');
+    if (a.coverageDirectPct != null && a.coveragePct - a.coverageDirectPct > 10) {
+      parts.push('Całość mieści się w ±3 dB na ' + a.coveragePct.toFixed(0)
+        + ' % widowni, ale sam dźwięk bezpośredni tylko na ' + a.coverageDirectPct.toFixed(0)
+        + ' % — resztę wyrównuje pogłos, nie ustawienie kolumn.');
+    } else {
+      parts.push('W przedziale ±3 dB od mediany mieści się ' + a.coveragePct.toFixed(0)
+        + ' % widowni (' + a.verdict + ').');
+    }
     return parts.join(' ');
   }
 
@@ -668,7 +811,8 @@
       widthBack: num(plan.widthBack, num(plan.widthFront, 12)),
       depth: num(plan.depth, 10),
       stageDepth: num(plan.stageDepth, 4),
-      earHeight: num(plan.earHeight, 1.6)
+      earHeight: num(plan.earHeight, 1.6),
+      shape: plan.shape === 'arc' ? 'arc' : 'trap'
     };
   }
 
@@ -700,13 +844,29 @@
     };
   }
 
+  function normalizeVenue(v) {
+    v = v || {};
+    var type = VENUES[v.type] ? v.type : 'plener';
+    var def = VENUES[type];
+    return {
+      type: type,
+      indoor: def.indoor,
+      height: clamp(num(v.height, def.height), 2, 40),
+      rt60: clamp(num(v.rt60, def.rt60), 0, 12)
+    };
+  }
+
   function normalizeState(state) {
     state = state || {};
     var sources = (state.sources || []).slice(0, MAX_SOURCES).map(normalizeSource);
+    var music = MUSIC[state.music] ? state.music : 'rock';
+    var venue = normalizeVenue(state.venue);
     return {
       name: state.name || 'Konfiguracja',
       plan: normalizePlan(state.plan),
-      targetSpl: num(state.targetSpl, 100),
+      venue: venue,
+      music: music,
+      targetSpl: num(state.targetSpl, MUSIC[music].targetSpl),
       gainDb: clamp(num(state.gainDb, -12), -60, 0),
       band: BANDS[state.band] ? state.band : 'full',
       mode: (state.mode === 'coherent' || state.mode === 'incoherent') ? state.mode : 'auto',
@@ -722,6 +882,15 @@
     ALL_BANDS: ALL_BANDS,
     BANDS: BANDS,
     TYPES: TYPES,
+    VENUES: VENUES,
+    MUSIC: MUSIC,
+    roomConstant: roomConstant,
+    normalizeVenue: normalizeVenue,
+    criticalDistance: criticalDistance,
+    arcRadius: arcRadius,
+    arcHalfAngle: arcHalfAngle,
+    insideAudience: insideAudience,
+    planExtents: planExtents,
     spectrumOf: spectrumOf,
     clamp: clamp,
     normAngle: normAngle,

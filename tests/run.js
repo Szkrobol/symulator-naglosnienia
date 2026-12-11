@@ -399,6 +399,117 @@ test('limit 8 źródeł jest egzekwowany', function () {
   assert(st.sources.length === Phys.MAX_SOURCES, 'przycięte do 8');
 });
 
+/* ---------- obiekt, pogłos, gatunek, kształt ---------- */
+
+test('plener nie ma pola pogłosowego', function () {
+  var st = presets.get('plener');
+  assert(st.venue.indoor === false, 'plener jest otwarty');
+  assert(Phys.roomConstant(st.plan, st.venue) === 0, 'stała pomieszczenia = 0');
+  assert(Phys.criticalDistance(0) === Infinity, 'promień krytyczny = nieskończoność');
+});
+
+test('stała pomieszczenia rośnie z czasem pogłosu', function () {
+  var st = presets.get('klub');
+  var a = Phys.roomConstant(st.plan, { indoor: true, height: 5, rt60: 0.6 });
+  var b = Phys.roomConstant(st.plan, { indoor: true, height: 5, rt60: 1.2 });
+  assert(a > 0 && b > 0, 'oba dodatnie');
+  assert(a > b, 'krótszy pogłos = więcej pochłaniania = większa stała pomieszczenia');
+  close(Phys.criticalDistance(200), 0.141 * Math.sqrt(200), 1e-9, 'promień krytyczny = 0,141·√R');
+});
+
+test('RT60 = 0 wyłącza pogłos nawet w sali', function () {
+  var st = presets.get('klub');
+  st.venue = { indoor: true, height: 5, rt60: 0 };
+  var a = Phys.analyze(st);
+  assert(a.room.revDb === null, 'brak pola pogłosowego');
+});
+
+test('sala wyrównuje poziom w głąb widowni', function () {
+  var open = presets.get('klub');
+  open.venue = { indoor: false, height: 0, rt60: 0 };
+  var room = presets.get('klub');
+  room.venue = { indoor: true, height: 5, rt60: 0.9 };
+
+  var aOpen = Phys.analyze(open);
+  var aRoom = Phys.analyze(room);
+  assert(aRoom.backDb > aOpen.backDb, 'tył w sali jest głośniejszy niż w plenerze');
+  assert(aRoom.diffDb < aOpen.diffDb, 'różnica przód–tył w sali jest mniejsza');
+  assert(aRoom.coveragePct >= aOpen.coveragePct, 'pokrycie w sali nie gorsze niż w plenerze');
+});
+
+test('pokrycie bez pogłosu jest liczone osobno', function () {
+  var st = presets.get('klub');
+  st.venue = { indoor: true, height: 5, rt60: 0.9 };
+  var a = Phys.analyze(st);
+  assert(typeof a.coverageDirectPct === 'number', 'jest liczba dla dźwięku bezpośredniego');
+  assert(a.coverageDirectPct <= a.coveragePct + 1e-9, 'bez pogłosu pokrycie nie może być lepsze');
+});
+
+test('gatunek przechyla widmo', function () {
+  var st = presets.get('plener');
+  st.music = 'elektronika';
+  var el = Phys.splAt(st, 0, 12, 'low', 'auto') - Phys.splAt(st, 0, 12, 'high', 'auto');
+  st.music = 'klasyczna';
+  var kl = Phys.splAt(st, 0, 12, 'low', 'auto') - Phys.splAt(st, 0, 12, 'high', 'auto');
+  assert(el > kl + 6, 'elektronika ma wyraźnie więcej dołu niż muzyka klasyczna');
+});
+
+test('suma mocy pasm równa się poziomowi pełnopasmowemu', function () {
+  var st = presets.get('plener');
+  ['rock', 'elektronika', 'mowa'].forEach(function (m) {
+    st.music = m;
+    var sum = 0;
+    Phys.OCTAVES.forEach(function (o) {
+      sum += Math.pow(10, Phys.splAt(st, 0, 15, o.id, 'auto') / 10);
+    });
+    var full = Phys.splAt(st, 0, 15, 'full', 'auto');
+    close(10 * Math.log10(sum), full, 0.05, 'suma oktaw = pełne pasmo (' + m + ')');
+  });
+});
+
+test('kształt łuku: wnętrze i zewnętrze widowni', function () {
+  var plan = Phys.normalizePlan({ widthFront: 16, widthBack: 30, depth: 26, stageDepth: 5, shape: 'arc' });
+  var R = Phys.arcRadius(plan);
+  assert(Phys.insideAudience(plan, 0, 5 + 2), 'punkt na osi 2 m za sceną jest na widowni');
+  assert(!Phys.insideAudience(plan, 0, 5 - 2), 'punkt przed sceną nie jest na widowni');
+  assert(!Phys.insideAudience(plan, 0, 5 + 26 + 3), 'punkt za ostatnim rzędem nie jest na widowni');
+  var th = Phys.arcHalfAngle(plan);
+  var cy = plan.stageDepth - R;
+  var rMid = R + plan.depth / 2;
+  var inX = rMid * Math.sin(th * 0.9);
+  var inY = cy + rMid * Math.cos(th * 0.9);
+  assert(Phys.insideAudience(plan, inX, inY), 'skraj łuku poza osią też jest na widowni');
+  var outX = rMid * Math.sin(Math.min(th * 1.3, 1.4));
+  var outY = cy + rMid * Math.cos(Math.min(th * 1.3, 1.4));
+  assert(!Phys.insideAudience(plan, outX, outY), 'poza kątem rozwarcia już nie');
+});
+
+test('prostokąt i trapez działają jak wcześniej', function () {
+  var plan = Phys.normalizePlan({ widthFront: 10, widthBack: 20, depth: 10, stageDepth: 2 });
+  assert(Phys.insideAudience(plan, 0, 7), 'środek widowni');
+  assert(Phys.insideAudience(plan, 9, 11.5), 'szeroki tył');
+  assert(!Phys.insideAudience(plan, 9, 3), 'wąski przód');
+});
+
+test('preset amfiteatru ma łuk i przechodzi analizę', function () {
+  var st = presets.get('amfiteatr');
+  assert(st.plan.shape === 'arc', 'kształt łuku');
+  assert(st.venue.indoor === true, 'obiekt półotwarty z pogłosem');
+  var a = Phys.analyze(st);
+  assert(a.ok && a.count > 100, 'analiza zwraca punkty');
+  assert(isFinite(a.max) && isFinite(a.min), 'poziomy są liczbami');
+});
+
+test('normalizacja uzupełnia obiekt i gatunek', function () {
+  var st = Phys.normalizeState({ sources: [] });
+  assert(st.venue.type === 'plener' && st.venue.indoor === false, 'domyślnie plener');
+  assert(st.music === 'rock', 'domyślnie rock');
+  assert(st.plan.shape === 'trap', 'domyślnie trapez');
+  var v = Phys.normalizeVenue({ type: 'hala', rt60: 99, height: -5 });
+  assert(v.rt60 <= 12, 'pogłos przycięty do zakresu');
+  assert(v.height >= 2, 'wysokość przycięta do zakresu');
+});
+
 /* ---------- podsumowanie ---------- */
 
 console.log('\n' + (failed ? '\u2717' : '\u2713') + ' ' + passed + ' przeszło, ' + failed + ' nie przeszło');
