@@ -43,6 +43,43 @@
     </div>
   </section>
 
+  <section class="panel" id="obiekt" aria-labelledby="ob-h">
+    <div class="panel-head">
+      <h2 id="ob-h">Obiekt i muzyka</h2>
+      <p class="hint">Typ obiektu ustawia wysokość i pogłos. Pogłos włącza pole pogłosowe: w sali poziom się wyrównuje, ale zrozumiałość spada. Plener liczy tylko dźwięk bezpośredni.</p>
+    </div>
+    <div class="fields fields-wide">
+      <label class="field">
+        <span>Typ obiektu</span>
+        <select id="venue"></select>
+      </label>
+      <label class="field">
+        <span>Kształt widowni</span>
+        <select id="shape">
+          <option value="trap">Prostokąt / trapez</option>
+          <option value="arc">Amfiteatr (łuk)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Wysokość pomieszczenia (m)</span>
+        <input id="roomH" type="number" min="2" max="40" step="0.5" inputmode="decimal">
+      </label>
+      <label class="field">
+        <span>Pogłos RT60 (s)</span>
+        <input id="rt60" type="number" min="0" max="12" step="0.1" inputmode="decimal">
+      </label>
+      <label class="field">
+        <span>Rodzaj muzyki</span>
+        <select id="music"></select>
+      </label>
+      <label class="field">
+        <span>Docelowy SPL (dB)</span>
+        <input id="target" type="number" min="60" max="130" step="1" inputmode="numeric">
+      </label>
+    </div>
+    <p class="hint" id="venueNote"></p>
+  </section>
+
   <div class="cols">
 
     <section class="panel" id="plan" aria-labelledby="plan-h">

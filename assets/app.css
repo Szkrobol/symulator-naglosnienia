@@ -89,6 +89,8 @@
   margin-bottom: 14px;
 }
 .fields-add { grid-template-columns: 1fr auto auto; align-items: end; }
+.fields-wide { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.field input:disabled, .field select:disabled { opacity: .45; cursor: not-allowed; }
 @media (max-width: 520px) {
   .fields-add { grid-template-columns: 1fr; }
 }

@@ -29,6 +29,8 @@
   function init() {
     cacheDom();
     fillPresets();
+    fillVenues();
+    fillMusic();
     fillBands();
     fillLibrary();
     bind();
@@ -41,6 +43,7 @@
 
   function cacheDom() {
     ['preset', 'wFront', 'wBack', 'depth', 'stageDepth', 'earHeight',
+      'venue', 'shape', 'roomH', 'rt60', 'music', 'target', 'venueNote',
       'band', 'mode', 'quality', 'gain', 'gainOut', 'libSel', 'addSrc', 'clearSrc',
       'srcCount', 'planCanvas', 'heatCanvas', 'legendBar', 'legMin', 'legMid', 'legMax',
       'timing', 'sourceList', 'summary', 'kpis', 'profileCanvas', 'histCanvas',
@@ -68,6 +71,26 @@
           Math.abs(t.plan.widthFront - st.plan.widthFront) < 0.01) { found = p.id; }
     });
     return found;
+  }
+
+  function fillVenues() {
+    el.venue.innerHTML = '';
+    Object.keys(Phys.VENUES).forEach(function (key) {
+      var o = document.createElement('option');
+      o.value = key;
+      o.textContent = Phys.VENUES[key].label;
+      el.venue.appendChild(o);
+    });
+  }
+
+  function fillMusic() {
+    el.music.innerHTML = '';
+    Object.keys(Phys.MUSIC).forEach(function (key) {
+      var o = document.createElement('option');
+      o.value = key;
+      o.textContent = Phys.MUSIC[key].label + ' · ' + Phys.MUSIC[key].targetSpl + ' dB';
+      el.music.appendChild(o);
+    });
   }
 
   function fillBands() {
@@ -121,6 +144,52 @@
       el[key].addEventListener('blur', function () { el[key].value = state.plan[def.prop]; });
     });
 
+    el.venue.addEventListener('change', function () {
+      var def = Phys.VENUES[el.venue.value];
+      state.venue = {
+        type: el.venue.value,
+        indoor: def.indoor,
+        height: def.height || 4,
+        rt60: def.rt60
+      };
+      el.roomH.value = state.venue.height;
+      el.rt60.value = state.venue.rt60;
+      syncVenueEnabled();
+      renderSources();
+      update(false);
+    });
+
+    el.shape.addEventListener('change', function () {
+      state.plan.shape = el.shape.value;
+      syncShapeEnabled();
+      update(false);
+    });
+
+    el.music.addEventListener('change', function () {
+      state.music = el.music.value;
+      state.targetSpl = Phys.MUSIC[state.music].targetSpl;
+      el.target.value = state.targetSpl;
+      update(false);
+    });
+
+    el.roomH.addEventListener('input', function () {
+      var v = parseFloat(el.roomH.value);
+      if (isFinite(v)) { state.venue.height = Phys.clamp(v, 2, 40); syncVenueEnabled(); update(false); }
+    });
+    el.roomH.addEventListener('blur', function () { el.roomH.value = state.venue.height; });
+
+    el.rt60.addEventListener('input', function () {
+      var v = parseFloat(el.rt60.value);
+      if (isFinite(v)) { state.venue.rt60 = Phys.clamp(v, 0, 12); syncVenueEnabled(); update(false); }
+    });
+    el.rt60.addEventListener('blur', function () { el.rt60.value = state.venue.rt60; });
+
+    el.target.addEventListener('input', function () {
+      var v = parseFloat(el.target.value);
+      if (isFinite(v)) { state.targetSpl = Phys.clamp(v, 60, 130); update(false); }
+    });
+    el.target.addEventListener('blur', function () { el.target.value = state.targetSpl; });
+
     el.band.addEventListener('change', function () { state.band = el.band.value; update(false); });
     el.mode.addEventListener('change', function () { state.mode = el.mode.value; update(false); });
     el.quality.addEventListener('change', function () { state.quality = el.quality.value; update(false); });
@@ -163,11 +232,35 @@
     el.depth.value = state.plan.depth;
     el.stageDepth.value = state.plan.stageDepth;
     el.earHeight.value = state.plan.earHeight;
+    el.venue.value = state.venue.type;
+    el.shape.value = state.plan.shape;
+    el.roomH.value = state.venue.height;
+    el.rt60.value = state.venue.rt60;
+    el.music.value = state.music;
+    el.target.value = state.targetSpl;
+    syncVenueEnabled();
     el.band.value = state.band;
     el.mode.value = state.mode;
     el.quality.value = state.quality;
     el.gain.value = state.gainDb;
     el.gainOut.textContent = fmtSigned0(state.gainDb) + ' dB';
+  }
+
+  function syncVenueEnabled() {
+    var indoor = !!state.venue.indoor;
+    el.roomH.disabled = !indoor;
+    el.rt60.disabled = !indoor;
+    el.venueNote.textContent = indoor
+      ? 'Pogłos ' + fmt(state.venue.rt60, 1) + ' s w pomieszczeniu o wysokości '
+        + fmt(state.venue.height, 1) + ' m. Ustaw 0 s, żeby zobaczyć sam dźwięk bezpośredni.'
+      : 'Plener: brak ścian, brak pola pogłosowego, liczy się tylko dźwięk bezpośredni i wiatr w uszach.';
+    syncShapeEnabled();
+  }
+
+  function syncShapeEnabled() {
+    var arc = state.plan.shape === 'arc';
+    el.wFront.disabled = arc;
+    el.wBack.disabled = false;
   }
 
   /* ---------- rysowanie: plan ---------- */
@@ -293,14 +386,26 @@
   }
 
   function drawAudience(ctx, T, plan) {
-    var y0 = plan.stageDepth, y1 = plan.stageDepth + plan.depth;
-    var wF = plan.widthFront / 2, wB = plan.widthBack / 2;
     ctx.beginPath();
-    ctx.moveTo(T.X(-wF), T.Y(y0));
-    ctx.lineTo(T.X(wF), T.Y(y0));
-    ctx.lineTo(T.X(wB), T.Y(y1));
-    ctx.lineTo(T.X(-wB), T.Y(y1));
-    ctx.closePath();
+    if (plan.shape === 'arc') {
+      var R = Phys.arcRadius(plan);
+      var th = Phys.arcHalfAngle(plan);
+      var cy = T.Y(plan.stageDepth - R);
+      var cx = T.X(0);
+      var a0 = Math.PI / 2 - th;
+      var a1 = Math.PI / 2 + th;
+      ctx.arc(cx, cy, (R + plan.depth) * T.s, a0, a1);
+      ctx.arc(cx, cy, R * T.s, a1, a0, true);
+      ctx.closePath();
+    } else {
+      var y0 = plan.stageDepth, y1 = plan.stageDepth + plan.depth;
+      var wF = plan.widthFront / 2, wB = plan.widthBack / 2;
+      ctx.moveTo(T.X(-wF), T.Y(y0));
+      ctx.lineTo(T.X(wF), T.Y(y0));
+      ctx.lineTo(T.X(wB), T.Y(y1));
+      ctx.lineTo(T.X(-wB), T.Y(y1));
+      ctx.closePath();
+    }
     ctx.strokeStyle = 'rgba(230,237,243,.35)';
     ctx.lineWidth = 1;
     ctx.stroke();
@@ -579,14 +684,24 @@
     var cls = pct >= 70 ? 'good' : (pct >= 50 ? 'warn' : 'bad');
 
     el.kpis.appendChild(kpi('SPL maks.', fmt(analysis.max, 0) + ' dB', 'szczyt w najgłośniejszym punkcie', ''));
-    el.kpis.appendChild(kpi('Pokrycie ±3 dB', fmt(pct, 0) + ' %',
-      '±6 dB: ' + fmt(analysis.coveragePct6, 0) + ' % · ' + analysis.verdict, cls));
+    var covNote = '±6 dB: ' + fmt(analysis.coveragePct6, 0) + ' %';
+    if (analysis.coverageDirectPct != null) {
+      covNote = 'bez pogłosu: ' + fmt(analysis.coverageDirectPct, 0) + ' % · ' + covNote;
+    } else {
+      covNote = covNote + ' · ' + analysis.verdict;
+    }
+    el.kpis.appendChild(kpi('Pokrycie ±3 dB', fmt(pct, 0) + ' %', covNote, cls));
     el.kpis.appendChild(kpi('Różnica przód–tył', fmt(analysis.diffDb, 0) + ' dB',
       fmt(analysis.frontDb, 0) + ' → ' + fmt(analysis.backDb, 0) + ' dB',
       analysis.diffDb <= 6 ? 'good' : (analysis.diffDb <= 10 ? 'warn' : 'bad')));
     el.kpis.appendChild(kpi('Mediana', fmt(analysis.median, 0) + ' dB', 'połowa widowni powyżej', ''));
     if (analysis.minAt) {
       el.kpis.appendChild(kpi('Najcichszy punkt', fmt(analysis.min, 0) + ' dB', placeText(analysis.minAt), ''));
+    }
+    if (analysis.room && analysis.room.rt60 > 0 && analysis.room.revDb != null) {
+      el.kpis.appendChild(kpi('Pole pogłosowe', fmt(analysis.room.revDb, 0) + ' dB',
+        'RT60 ' + fmt(analysis.room.rt60, 1) + ' s · promień krytyczny '
+        + fmt(analysis.room.rc, 1) + ' m', analysis.room.revDb > analysis.median ? 'warn' : ''));
     }
 
     el.srcResults.innerHTML = '';
